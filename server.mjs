@@ -29,7 +29,8 @@ async function authenticate({email,password,name,sample},register,res,send){
  const salt=account?.salt||randomUUID()
  const secret=await hash(password,salt,64,{N:32768,maxmem:67108864})
  if(register){
- if(!valid(name)||account)return send({},400)
+ if(!valid(name))return send({error:'name'},400)
+ if(account)return send({error:'existing'},409)
  account={id:randomUUID()}
  const state={name:name.trim(),products:sample?catalog:[],stock:sample?[32,25,14,18,36,8,26,5,15,21,9]:[],sales:[],expenses:[]}
  db.prepare('INSERT INTO shops VALUES(?,?,?,?,0,?)').run(account.id,email,salt,secret,JSON.stringify(state))
@@ -38,7 +39,7 @@ async function authenticate({email,password,name,sample},register,res,send){
  const token=randomUUID()
  db.prepare('DELETE FROM sessions WHERE expires<=?').run(now)
  db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(digest(token),account.id,now+43200000)
- res.setHeader('Set-Cookie','kh='+token+'; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200')
+ res.setHeader('Set-Cookie','kh='+token+'; Path=/; HttpOnly; SameSite=Lax; Max-Age=43200')
  send({ok:true})
 }
 function checkout(state,items,discount){
@@ -57,7 +58,7 @@ function sell(state,items,discount,method,cash,id=randomUUID()){
  state.sales.push({lines:Object.fromEntries(Object.keys(items).map(i=>[i,state.products[i]])),items,discount,method,cash,id,amount,time:new Date().toLocaleString('id-ID')})
  delete state.pending
 }
-const domain=process.env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN
+const domain=process.env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN||'app.github.dev'
 const host=process.env.CODESPACES==='true'&&domain&&process.env.CODESPACE_NAME ? process.env.CODESPACE_NAME+'-8787.'+domain : ''
 http.createServer(async(req,res)=>{
  const send=(data,status=200)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data))}
@@ -68,7 +69,12 @@ http.createServer(async(req,res)=>{
  const shop=db.prepare('SELECT shop FROM sessions WHERE token=? AND expires>?').get(token,Date.now())?.shop
  if(req.url.split('?')[0]==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(shop?html:login)}
  if(req.url==='/store')return shop?send(read(shop)):send({},401)
- if(req.method!=='POST'||req.headers.origin!==(host?'https://'+host:'http://127.0.0.1:8787'))return send({},403)
+ // The port proxy may rewrite Origin to the loopback address.
+ const site=req.headers['sec-fetch-site']
+ const origins=['http://localhost:8787','http://127.0.0.1:8787']
+ if(host)origins.push('https://'+host)
+ const sameSiteRequest=site==='same-origin' && (host||req.headers.origin==='http://'+req.headers.host)
+ if(req.method!=='POST'||(site&&site!=='same-origin')||(!sameSiteRequest&&!origins.includes(req.headers.origin)))return send({error:'origin'},403)
  try{
  let body=''
  for await(const chunk of req){body+=chunk;if(body.length>4096)return send({},413)}
