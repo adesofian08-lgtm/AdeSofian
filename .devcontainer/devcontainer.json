@@ -1,0 +1,1 @@
+{"name":"KasirHub","image":"mcr.microsoft.com/devcontainers/javascript-node:24","forwardPorts":[8787],"portsAttributes":{"8787":{"label":"KasirHub","onAutoForward":"openBrowser"}}}
