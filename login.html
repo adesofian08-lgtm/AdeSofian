@@ -5,14 +5,27 @@
 <main><section><b>Kasir<em>Hub</em></b><div><h1>Satu tempat untuk kelola toko.</h1><p>Catat penjualan, pantau stok, dan lihat laba setiap kali transaksi selesai.</p></div><div class=chart><i style="height:26%"></i><i style="height:45%"></i><i style="height:31%"></i><i style="height:60%"></i><i style="height:48%"></i><i style="height:72%"></i><i style="height:65%"></i><i style="height:98%"></i></div></section>
 <form><h2>Selamat datang</h2><p>Masuk untuk membuka kasir Anda.</p>
 <div hidden id=extra><label>Nama toko<input name=name maxlength=50 pattern="[^&lt;&gt;&amp;&quot;']+" placeholder="Toko Sejahtera"></label><label><input type=checkbox name=sample> Gunakan 11 produk contoh kedai kopi</label></div>
-<label>Email<input name=email required type=email autocomplete=username placeholder="nama@contoh.id"></label><label>Kata sandi<input name=password required type=password minlength=10 maxlength=128 placeholder="Minimal 10 karakter"></label><output></output><button>Masuk</button><button type=button id=toggle>Daftarkan toko baru</button></form></main>
+<label>Email<input name=email required type=email autocomplete=username placeholder="nama@contoh.id"></label><label>Kata sandi<input name=password required type=password minlength=10 maxlength=128 placeholder="Minimal 10 karakter"></label><output></output><button>Masuk</button><button type=button id=toggle>Daftarkan toko baru</button><button type=button id=demo style="margin-top:22px;background:#f0ecff;color:#5234b8;border-radius:10px;padding:14px">Coba kasir tanpa akun pribadi</button><small>Demo membuat toko uji terpisah. Setelah keluar, Anda tidak dapat masuk lagi ke toko demo ini.</small></form></main>
 <script>
 const form=document.querySelector('form'),error=document.querySelector('output'),btn=form.querySelector('button')
 let register=false
 toggle.onclick=()=>{register=!register;extra.hidden=!register;form.elements.namedItem('name').required=register;error.textContent='';form.querySelector('h2').textContent=register?'Daftarkan toko':'Selamat datang';form.querySelector('p').textContent=register?'Buat akun pemilik dan katalog pertama.':'Masuk untuk membuka kasir Anda.';btn.textContent=register?'Buat akun':'Masuk';toggle.textContent=register?'Sudah punya akun? Masuk':'Daftarkan toko baru'}
-form.onsubmit=async e=>{e.preventDefault();btn.disabled=true
-try{let r=await fetch(register?'/register':'/login',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(form)))})
-if(r.ok)return location.reload()
-error.textContent=r.status===429?'Coba lagi dalam satu menit.':register?'Periksa nama toko atau gunakan email lain.':'Email atau kata sandi salah.'}
-catch{error.textContent='Server tidak terhubung.'}finally{btn.disabled=false}}
+const demoBtn=document.querySelector('#demo')
+form.onsubmit=e=>{e.preventDefault();submitAccount(register,Object.fromEntries(new FormData(form)))}
+demoBtn.onclick=()=>submitAccount(true,{email:crypto.randomUUID()+'@example.invalid',password:crypto.randomUUID(),name:'Kedai Demo',sample:true})
+async function submitAccount(create,data){
+ btn.disabled=demoBtn.disabled=toggle.disabled=true
+ error.textContent='Memeriksa akun…'
+ try{
+ const r=await fetch(create?'/register':'/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+ if(r.ok){
+ const session=await fetch('/store',{cache:'no-store'})
+ if(session.ok&&session.headers.get('content-type')?.includes('application/json'))return location.replace('/')
+ error.textContent='Sesi tidak tersimpan. Buka port 8787 di tab browser baru dan izinkan cookie situs.'
+ return}
+ const messages={400:'Periksa nama toko, email, dan kata sandi minimal 10 karakter.',401:'Email atau kata sandi tidak cocok. Jika belum mendaftar di Codespace ini, pilih Daftarkan toko baru.',403:'Alamat ditolak. Buka Ports → 8787 → Open in Browser.',409:'Email sudah terdaftar. Pilih Masuk menggunakan akun ini.',429:'Terlalu banyak percobaan. Tunggu satu menit.'}
+ error.textContent=messages[r.status]||'Server gagal memproses permintaan ('+r.status+'). Periksa terminal Codespaces.'
+ }catch{error.textContent='Server tidak terhubung. Periksa apakah Codespace masih aktif.'}
+ finally{btn.disabled=demoBtn.disabled=toggle.disabled=false}
+}
 </script></html>
